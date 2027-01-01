@@ -1,19 +1,22 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner() {
+    function isAuthorizedUser() {
       return request.auth != null
-        && request.auth.uid == "pEX5USz7UogzvzxfBNSI6fFpTwB3";
+        && request.auth.uid in [
+          "pEX5USz7UogzvzxfBNSI6fFpTwB3",
+          "bsOC6m4ZKGQFkN8ZIrl4ULiQJ6P2"
+        ];
     }
 
     match /members/{memberId} {
-      allow read, write: if isOwner();
+      allow read, write: if isAuthorizedUser();
     }
 
     match /publicCards/{token} {
       allow get: if true;
       allow list: if false;
-      allow create, update, delete: if isOwner();
+      allow create, update, delete: if isAuthorizedUser();
     }
 
     match /{document=**} {
