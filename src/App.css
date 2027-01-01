@@ -380,3 +380,7 @@ td { padding: 16px 12px; border-bottom: 1px solid #f0f2ef; font-size: 13px; }
     font-size: 21px;
   }
 }
+
+.card-action:disabled { opacity: .6; cursor: wait; }
+.delete-action { background: #fff0f0; border-color: #f1cccc; color: #a52f2f; }
+.delete-action:hover { background: #fbe1e1; }
