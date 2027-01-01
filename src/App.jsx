@@ -2,7 +2,7 @@
 import { Html5Qrcode } from "html5-qrcode";
 import { getDoc } from "firebase/firestore";
 import { useEffect, useState, useRef } from "react";
-import { Share2, QrCode } from "lucide-react";
+import { Share2, QrCode, Trash2 } from "lucide-react";
 // import { Html5Qrcode } from "html5-qrcode";
 import {
   onAuthStateChanged,
@@ -17,6 +17,7 @@ import {
   doc,
   setDoc,
   updateDoc,
+  writeBatch,
   arrayUnion,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
@@ -109,6 +110,7 @@ export default function App() {
   const [members, setMembers] = useState([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingMemberId, setDeletingMemberId] = useState(null);
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -203,15 +205,42 @@ export default function App() {
   return token;
 }
 
-function shareMemberCard(token, memberName) {
-  const link = `${window.location.origin}/card/${token}`;
-
-  const message = `Hello ${memberName}! Here is your digital gym membership card: ${link}`;
-
+function shareMemberCard(token, memberName, phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  let whatsappNumber = digits;
+  if (digits.length === 10) whatsappNumber = `91${digits}`;
+  else if (digits.length === 11 && digits.startsWith("0")) whatsappNumber = `91${digits.slice(1)}`;
+  if (whatsappNumber.length < 7 || whatsappNumber.length > 15) {
+    setMessage("Please check the saved phone number for " + memberName + " before sharing.");
+    return;
+  }
+  const link = window.location.origin + "/card/" + token;
+  const message = "Hi " + memberName + ", welcome to the gym! 💪\n\nHere is your digital gym membership card: " + link + "\n\nPlease use this card for attendance and to check your membership validity.\n\nHappy training! 🏋️";
   window.open(
-    `https://wa.me/?text=${encodeURIComponent(message)}`,
-    "_blank"
+    "https://wa.me/" + whatsappNumber + "?text=" + encodeURIComponent(message),
+    "_blank",
+    "noopener,noreferrer"
   );
+}
+
+async function handleDeleteMember(member) {
+  const confirmed = window.confirm("Delete " + member.name + " and their digital membership card? This action cannot be undone.");
+  if (!confirmed) return;
+  setDeletingMemberId(member.id);
+  setMessage("");
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "members", member.id));
+    if (member.cardToken) batch.delete(doc(db, "publicCards", member.cardToken));
+    await batch.commit();
+    setMembers((current) => current.filter((item) => item.id !== member.id));
+    setMessage(member.name + " and their digital membership card were deleted.");
+  } catch (error) {
+    console.error("Member deletion error:", error);
+    setMessage("Could not delete " + member.name + ". Please try again.");
+  } finally {
+    setDeletingMemberId(null);
+  }
 }
 
 
@@ -495,7 +524,7 @@ function shareMemberCard(token, memberName) {
             {loginError && <p className="error-text">{loginError}</p>}
             <button className="primary-button" type="submit">Sign in</button>
           </form>
-          <p className="login-footnote">Private owner access only</p>
+          <p className="login-footnote">Authorized staff access only</p>
         </div>
       </main>
     );
@@ -508,7 +537,7 @@ function shareMemberCard(token, memberName) {
           <div className="brand-mark small"><Dumbbell size={21} /></div>
           <div>
             <strong>Gym Manager</strong>
-            <span>OWNER DASHBOARD</span>
+            <span>GYM DASHBOARD</span>
           </div>
         </div>
         <button className="logout-button" onClick={() => signOut(auth)}>
@@ -780,6 +809,7 @@ function shareMemberCard(token, memberName) {
                     <th>Status</th>
                     <th>Digital card</th>
                     <th>Renewal</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -799,7 +829,7 @@ function shareMemberCard(token, memberName) {
                         {member.cardToken ? (
                           <button
                             className="card-action"
-                            onClick={() => shareMemberCard(member.cardToken, member.name)}
+                            onClick={() => shareMemberCard(member.cardToken, member.name, member.phone)}
                           >
                             <Share2 size={15} /> Share
                           </button>
@@ -836,6 +866,12 @@ function shareMemberCard(token, memberName) {
                         >
                           Renew
                         </button>
+                    </td>
+                    <td>
+                      <button className="card-action delete-action" onClick={() => handleDeleteMember(member)} disabled={deletingMemberId === member.id}>
+                        {deletingMemberId === member.id ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />}
+                        {deletingMemberId === member.id ? "Deleting..." : "Delete"}
+                      </button>
                     </td>
                     </tr>
                   ))}
